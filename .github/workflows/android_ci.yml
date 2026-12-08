@@ -26,6 +26,8 @@ jobs:
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v3
+      with:
+        packages: 'platform-tools'
 
     - name: Run Instrumentation Tests
       uses: reactivecircus/android-emulator-runner@v2
