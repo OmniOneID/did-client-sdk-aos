@@ -24,6 +24,8 @@ did-client-sdk-aos
 │       │   ├── DIDManager.md
 │       │   ├── KeyManager_ko.md
 │       │   ├── KeyManager.md
+│       │   ├── OID4VCManager_ko.md
+│       │   ├── OID4VCManager.md
 │       │   ├── SecureEncryptor_ko.md
 │       │   ├── SecureEncryptor.md
 │       │   ├── VCManager_ko.md
