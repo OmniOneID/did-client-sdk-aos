@@ -19,21 +19,22 @@ Android VCManager API
 ==
 
 - Topic: VCManager
-- Author: Sangjun Kim
-- Date: 2024-07-10
-- Version: v1.0.0
+- Author: Eunjeong Kim
+- Date: 2026-10-28
+- Version: v3.0.0
 
 | Version | Date       | Changes                   |
 | ------- | ---------- | ------------------------- |
+| v3.0.0  | 2026-10-30 | Present the whole VC when all claim codes are specified |
 | v1.0.0  | 2024-07-10 | Initial version           |
 
 
 <div style="page-break-after: always;"></div>
 
 # Table of Contents
-- [APIs](#api-list)
+- [APIs](#apis)
     - [1. constructor](#1-constructor)
-    - [2. isAnyCredentialsSaved](#2-isanykeysaved)
+    - [2. isAnyCredentialsSaved](#2-isanycredentialssaved)
     - [3. addCredential](#3-addcredential)
     - [4. getCredentials](#4-getcredentials)
     - [5. getAllCredentials](#5-getallcredentials)
@@ -118,7 +119,7 @@ if(vcManager.isAnyCredentialsSaved()) {
 ### Declaration
 
 ```java
-void addCredentials(VerifiableCredential verifiableCredential) throws Exceptionvoid addCredentials(VerifiableCredential verifiableCredential) throws Exception
+void addCredentials(VerifiableCredential verifiableCredential) throws Exception
 ```
 
 ### Parameters
@@ -307,7 +308,6 @@ VerifiablePresentation vp = vcManager.makePresentation(claimInfos, presentationI
 
 <br>
 
-
 # Value Object
 
 ## 1. VerifiableCredential
@@ -362,7 +362,7 @@ public class ClaimInfo {
 | Name          | Type                  | Description     | **M/O** | **Note** |
 |---------------|-----------------------|-----------------|---------|----------|
 | credentialId  | String                | ID of the VC    | M       |          |
-| claimCodes    | List&lt;String&gt;    | List of claim codes | M   |          |
+| claimCodes    | List&lt;String&gt;    | List of claim codes | M   | Empty, or equal to the VC's full claim code set: the whole VC is presented |
 
 <br>
 

@@ -1,5 +1,5 @@
 /*
- * Copyright 2024-2025 OmniOne.
+ * Copyright 2024-2026 OmniOne.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -58,10 +58,12 @@ import org.omnione.did.sdk.wallet.walletservice.exception.WalletException;
 import org.omnione.did.sdk.wallet.walletservice.util.WalletUtil;
 import org.omnione.did.sdk.core.common.SecureEncryptor;
 import org.omnione.did.sdk.core.exception.WalletCoreException;
+import org.omnione.did.sdk.core.vcmanager.datamodel.ClaimInfo;
 
 import java.lang.reflect.Field;
 import java.security.NoSuchAlgorithmException;
 import java.security.spec.InvalidKeySpecException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -131,7 +133,7 @@ public class WalletTest {
                 return CompletableFuture.completedFuture(txId);
             }
 
-            public CompletableFuture<String> requestIssueVc(String tasUrl, String apiGateWayUrl, String serverToken, String refId, IssueProfile profile, DIDAuth signedDIDAuth, String txId) throws WalletCoreException, UtilityException {
+            public CompletableFuture<String> requestIssueVc(String url, String apiGateWayUrl, String serverToken, String refId, IssueProfile profile, DIDAuth signedDIDAuth, String txId) throws WalletCoreException, UtilityException {
                 try {
                     String clientPrivKey = "mMIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgNdy+e2T694f0QbSd/gdLvmdgUjti+RR6wQY4F+kMYfCgCgYIKoZIzj0DAQehRANCAAT7qjXANGpEQoAuWp7+n00BbLUMp6tlmYGIP/RIdEJAMt3uDVWWb54UkVN5RsN4PZ7mnM5ZL9fgEgZTf2nXNpaK";
                     byte[] privateKey = MultibaseUtils.decode(clientPrivKey);
@@ -386,14 +388,14 @@ public class WalletTest {
 
         VerifyProfile vpProfile = MessageUtil.deserialize(WalletTestData.TEST_VERIFY_PROFILE, VerifyProfile.class);
         List<String> claimCode = vpProfile.getProfile().filter.getCredentialSchemas().get(0).requiredClaims;
+        List<ClaimInfo> claimInfos = new ArrayList<>();
+        claimInfos.add(new ClaimInfo(vcId, claimCode));
         ReturnEncVP returnEncVP = testWalletApi.createEncVp(
                 hWalletToken,
-                vcId,
-                claimCode,
-                vpProfile.getProfile().process.reqE2e,
-                WalletTestData.TEST_PASSCODE,
-                vpProfile.getProfile().process.verifierNonce,
-                vpProfile.getProfile().process.authType
+                claimInfos,
+                vpProfile,
+                "apiGateWay",
+                WalletTestData.TEST_PASSCODE
         );
         Log.d("WalletTest", "enc VP : " + returnEncVP.getEncVp());
         Log.i("WalletTest", "===========================================================");

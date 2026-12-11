@@ -1,5 +1,5 @@
 /*
- * Copyright 2024-2025 OmniOne.
+ * Copyright 2024-2026 OmniOne.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -18,17 +18,58 @@ package org.omnione.did.sdk.core.api;
 
 import android.content.Context;
 
-import androidx.fragment.app.Fragment;
-
+import org.omnione.did.sdk.datamodel.common.OIDV4VPChallenge;
 import org.omnione.did.sdk.datamodel.profile.ProofRequestProfile;
 import org.omnione.did.sdk.datamodel.protocol.P210ResponseVo;
 import org.omnione.did.sdk.datamodel.protocol.P220ResponseVo;
 import org.omnione.did.sdk.datamodel.did.DidDocVo;
 import org.omnione.did.sdk.datamodel.protocol.P311RequestVo;
-import org.omnione.did.sdk.datamodel.protocol.P311ResponseVo;
 import org.omnione.did.sdk.datamodel.security.AccE2e;
 import org.omnione.did.sdk.datamodel.security.DIDAuth;
 import org.omnione.did.sdk.datamodel.util.GsonWrapper;
+import com.google.gson.JsonObject;
+import org.omnione.did.sdk.core.oid4vc.crypto.CredentialResponseDecryptor;
+import org.omnione.did.sdk.core.oid4vc.crypto.HolderJwkFactory;
+import org.omnione.did.sdk.core.oid4vc.crypto.ProofJwtBuilder;
+import org.omnione.did.sdk.core.oid4vc.format.CredentialFormatVerifier;
+import org.omnione.did.sdk.core.oid4vc.format.CredentialStatusListReader;
+import org.omnione.did.sdk.core.oid4vc.format.OID4VCItemMapper;
+import org.omnione.did.sdk.core.oid4vc.format.mdoc.MdocParser;
+import org.omnione.did.sdk.core.oid4vc.format.sdjwt.SdJwtParser;
+import org.omnione.did.sdk.core.oid4vc.model.CredentialConfigDescriptor;
+import org.omnione.did.sdk.core.oid4vc.model.CredentialResponseEncryptionSpec;
+import org.omnione.did.sdk.core.oid4vc.model.IssuedCredential;
+import org.omnione.did.sdk.core.oid4vc.model.IssuerMetadataResponse;
+import org.omnione.did.sdk.core.oid4vc.model.TokenResponse;
+import org.omnione.did.sdk.datamodel.oid4vc.AuthorizationRequest;
+import org.omnione.did.sdk.datamodel.oid4vc.MatchedCredential;
+import org.omnione.did.sdk.datamodel.oid4vc.MdocCredentialItem;
+import org.omnione.did.sdk.datamodel.oid4vc.MdocDeviceResponse;
+import org.omnione.did.sdk.datamodel.oid4vc.MdocRequestedDocument;
+import org.omnione.did.sdk.datamodel.oid4vc.SdJwt;
+import org.omnione.did.sdk.datamodel.oid4vc.SdJwtCredentialItem;
+import org.omnione.did.sdk.datamodel.oid4vc.CredentialFormat;
+import org.omnione.did.sdk.datamodel.oid4vc.dcql.DCQLQuery;
+import org.omnione.did.sdk.datamodel.oid4vc.dcql.CredentialQuery;
+import org.omnione.did.sdk.core.oid4vc.presentation.DCQLCredentialMatcher;
+import org.omnione.did.sdk.core.oid4vc.presentation.MdocPresenter;
+import org.omnione.did.sdk.core.oid4vc.presentation.MdocProximityMatcher;
+import org.omnione.did.sdk.core.oid4vc.presentation.MdocProximityPresenter;
+import org.omnione.did.sdk.core.oid4vc.presentation.OID4VPResponseUtil;
+import org.omnione.did.sdk.core.oid4vc.presentation.SDJWTPresenter;
+import org.omnione.did.sdk.core.oid4vc.presentation.SignDigest;
+import com.google.gson.JsonParser;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import org.omnione.did.sdk.core.oid4vc.net.CredentialRequester;
+import org.omnione.did.sdk.core.oid4vc.net.NonceRequester;
+import org.omnione.did.sdk.core.oid4vc.net.RevocationRequester;
+import org.omnione.did.sdk.communication.urlconnection.HttpUrlConnectionTask;
+import org.omnione.did.sdk.datamodel.oid4vc.OID4VCICredential;
+import java.util.Arrays;
+import java.util.UUID;
 import org.omnione.did.sdk.datamodel.vc.issue.CredInfo;
 import org.omnione.did.sdk.datamodel.vc.issue.ReqRevokeVC;
 import org.omnione.did.sdk.datamodel.vc.issue.ReqVC;
@@ -41,6 +82,7 @@ import org.omnione.did.sdk.datamodel.common.enums.VerifyAuthType;
 import org.omnione.did.sdk.datamodel.did.VerificationMethod;
 import org.omnione.did.sdk.datamodel.profile.IssueProfile;
 import org.omnione.did.sdk.datamodel.profile.ReqE2e;
+import org.omnione.did.sdk.datamodel.profile.VerifyProfile;
 import org.omnione.did.sdk.datamodel.util.MessageUtil;
 import org.omnione.did.sdk.datamodel.protocol.P131RequestVo;
 import org.omnione.did.sdk.datamodel.did.AttestedDidDoc;
@@ -72,6 +114,7 @@ import org.omnione.did.sdk.utility.DataModels.EcKeyPair;
 import org.omnione.did.sdk.utility.DataModels.EcType;
 import org.omnione.did.sdk.utility.DataModels.MultibaseType;
 import org.omnione.did.sdk.utility.DigestUtils;
+import org.omnione.did.sdk.utility.Encodings.Base16;
 import org.omnione.did.sdk.utility.Errors.UtilityException;
 import org.omnione.did.sdk.utility.MultibaseUtils;
 import org.omnione.did.sdk.wallet.WalletServiceInterface;
@@ -95,6 +138,7 @@ import org.omnione.did.sdk.wallet.walletservice.network.protocol.UpdateUser;
 import org.omnione.did.sdk.wallet.walletservice.util.WalletUtil;
 import org.omnione.did.sdk.core.bioprompthelper.BioPromptHelper;
 import org.omnione.did.sdk.core.exception.WalletCoreException;
+import org.omnione.did.sdk.core.exception.WalletCoreErrorCode;
 import org.omnione.did.sdk.core.vcmanager.datamodel.ClaimInfo;
 import org.omnione.did.sdk.core.vcmanager.datamodel.PresentationInfo;
 
@@ -116,7 +160,9 @@ public class WalletService implements WalletServiceInterface {
         this.bioPromptInterface = bioPromptInterface;
     }
 
-    public P311RequestVo createZkpProof(ProofRequestProfile proofRequestProfile, List<ProofParam> proofParams, Map<String, String> selfAttributes, String txId) throws WalletCoreException, UtilityException, WalletException {
+    public P311RequestVo createZkpProof(List<ProofParam> proofParams, Map<String, String> selfAttributes, ProofRequestProfile proofRequestProfile, String txId, String apiGateWayUrl) throws WalletCoreException, UtilityException, WalletException, ExecutionException, InterruptedException {
+
+        verifyCertVc(RoleType.ROLE_TYPE.VERIFIER, proofRequestProfile.getProfile().getVerifier().getDID(), proofRequestProfile.getProfile().getVerifier().getCertVcRef(), apiGateWayUrl);
 
         String serverPublicKey = proofRequestProfile.getProfile().getReqE2e().getPublicKey();
         EcKeyPair e2eKeyPair = CryptoUtils.generateECKeyPair(EcType.EC_TYPE.SECP256_R1);
@@ -360,7 +406,7 @@ public class WalletService implements WalletServiceInterface {
         return signedDIDAuth;
     }
     @Override
-    public CompletableFuture<String> requestIssueVc(String tasUrl, String apiGateWayUrl, String serverToken, String refId, IssueProfile profile, DIDAuth signedDIDAuth, String txId) throws WalletException, WalletCoreException, UtilityException, ExecutionException, InterruptedException {
+    public CompletableFuture<String> requestIssueVc(String url, String apiGateWayUrl, String serverToken, String refId, IssueProfile profile, DIDAuth signedDIDAuth, String txId) throws WalletException, WalletCoreException, UtilityException, ExecutionException, InterruptedException {
 
         verifyCertVc(RoleType.ROLE_TYPE.ISSUER, profile.getProfile().issuer.getDID(), profile.getProfile().issuer.getCertVcRef(), apiGateWayUrl);
 
@@ -407,7 +453,7 @@ public class WalletService implements WalletServiceInterface {
         String encReqVcStr = MultibaseUtils.encode(MultibaseType.MULTIBASE_TYPE.BASE_64, encReqVc);
 
         IssueVc issueVc = new IssueVc(context);
-        String result = issueVc.issueVc(tasUrl, txId, serverToken, signedDIDAuth, accE2e, encReqVcStr).get();
+        String result = issueVc.issueVc(url, txId, serverToken, signedDIDAuth, accE2e, encReqVcStr).get();
         if (result == null)
             throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_ISSUE_CREDENTIAL_FAIL);
 
@@ -473,7 +519,132 @@ public class WalletService implements WalletServiceInterface {
     }
 
     @Override
-    public CompletableFuture<String> requestRevokeVc(String tasUrl, String serverToken, String txId, String vcId, String issuerNonce, String passcode, VerifyAuthType.VERIFY_AUTH_TYPE authType) throws WalletException, WalletCoreException, UtilityException,  ExecutionException, InterruptedException {
+    public CompletableFuture<String> requestIssueOID4VC(IssuerMetadataResponse metadata, TokenResponse token, String passcode, String configurationId, String credentialIdentifier, String apiGatewayUrl) throws WalletException, WalletCoreException, UtilityException, ExecutionException, InterruptedException {
+        if (configurationId == null || configurationId.isEmpty()) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "configurationId");
+        }
+        if (apiGatewayUrl == null || apiGatewayUrl.isEmpty()) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "apiGatewayUrl");
+        }
+
+        CredentialConfigDescriptor config = metadata.configForId(configurationId);
+        if (config == null) {
+            throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VC_UNSUPPORTED_ID, configurationId);
+        }
+
+        if (!config.isSdJwtVc() && !config.isMdoc()) {
+            throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VC_UNSUPPORTED_FORMAT, config.getFormat());
+        }
+
+        boolean usePin = passcode != null && !passcode.isEmpty();
+        String keyId = usePin ? Constants.KEY_ID_PIN : Constants.KEY_ID_BIO;
+
+        DIDDocument holderDoc = walletCore.getDocument(Constants.DID_DOC_TYPE_HOLDER);
+        requireHolderAuthenticationKey(holderDoc, keyId);
+        JsonObject holderJwk = HolderJwkFactory.fromHolderDocument(holderDoc, keyId);
+
+        String cNonce = token.getCNonce();
+        if (metadata.getNonceEndpoint() != null) {
+            cNonce = new NonceRequester(new HttpUrlConnectionTask()).request(metadata.getNonceEndpoint()).get();
+        }
+        long iat = System.currentTimeMillis() / 1000L;
+        String signingInput = ProofJwtBuilder.buildSigningInput(
+                holderDoc.getId(), holderDoc.getVersionId(), keyId, metadata.getCredentialIssuer(), cNonce, iat);
+        byte[] pinBytes = usePin ? passcode.getBytes() : null;
+        byte[] sig65 = walletCore.sign(keyId, pinBytes,
+                signingInput.getBytes(StandardCharsets.UTF_8), Constants.DID_DOC_TYPE_HOLDER);
+        if (sig65 == null || sig65.length != 65) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_CREATE_PROOF_FAIL);
+        }
+        byte[] sig64 = Arrays.copyOfRange(sig65, 1, 65);
+        String proofJwt = ProofJwtBuilder.assemble(signingInput, sig64);
+
+        String selectedIdentifier = (credentialIdentifier != null && !credentialIdentifier.isEmpty())
+                ? credentialIdentifier
+                : null;
+
+        CredentialResponseEncryptionSpec encSpec = metadata.getResponseEncryption();
+        CredentialResponseDecryptor decryptor = null;
+        if (encSpec != null && encSpec.isRequired()) {
+            WalletLogger.getInstance().d("requestIssueOID4VC: response encryption required (alg="
+                    + encSpec.getFirstAlg() + ", enc=" + encSpec.getFirstEnc() + ")");
+            decryptor = CredentialResponseDecryptor.create(encSpec.getFirstAlg(), encSpec.getFirstEnc());
+        }
+
+        IssuedCredential credential = new CredentialRequester(new HttpUrlConnectionTask()).request(
+                metadata.getCredentialEndpoint(), token.getAccessToken(), configurationId, selectedIdentifier,
+                config.getFormat(), proofJwt, decryptor).get();
+
+        CredentialFormatVerifier.verifyIssued(credential.getCompact(), config, apiGatewayUrl, holderJwk).get();
+
+        OID4VCICredential stored = new OID4VCICredential();
+        stored.setId(UUID.randomUUID().toString());
+        stored.setFormat(config.getFormat());
+        stored.setCredentialConfigurationId(configurationId);
+        stored.setCredentialIdentifier(selectedIdentifier);
+        stored.setCredential(credential.getCompact());
+        stored.setKid(keyId);
+        walletCore.addOID4VCICredential(stored);
+        return CompletableFuture.completedFuture(stored.getId());
+    }
+
+    @Override
+    public CompletableFuture<Void> requestRevokeOID4VC(IssuerMetadataResponse metadata, String vcId, String passcode) throws WalletException, WalletCoreException, UtilityException, ExecutionException, InterruptedException {
+        if (metadata == null) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "metadata");
+        }
+        if (vcId == null || vcId.isEmpty()) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "vcId");
+        }
+        String nonceEndpoint = metadata.getNonceEndpoint();
+        if (nonceEndpoint == null || nonceEndpoint.isEmpty()) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "nonce_endpoint");
+        }
+        String revocationEndpoint = metadata.getCredentialRevocationEndpoint();
+        if (revocationEndpoint == null || revocationEndpoint.isEmpty()) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "credential_revocation_endpoint");
+        }
+
+        List<OID4VCICredential> stored = walletCore.getOID4VCICredentials(List.of(vcId));
+        if (stored == null || stored.size() != 1 || !vcId.equals(stored.get(0).getId())) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "vcId");
+        }
+        Map.Entry<String, Long> statusList = CredentialStatusListReader.read(stored.get(0));
+        String keyId = stored.get(0).getKid();
+        boolean usePin = Constants.KEY_ID_PIN.equals(keyId);
+        if (!usePin && !Constants.KEY_ID_BIO.equals(keyId)) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "kid");
+        }
+        if (usePin && (passcode == null || passcode.isEmpty())) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_VERIFY_PARAMETER_FAIL, "passcode");
+        }
+
+        DIDDocument holderDoc = walletCore.getDocument(Constants.DID_DOC_TYPE_HOLDER);
+        requireHolderAuthenticationKey(holderDoc, keyId);
+        String cNonce = new NonceRequester(new HttpUrlConnectionTask()).request(nonceEndpoint).get();
+        String signingInput = ProofJwtBuilder.buildRevocationSigningInput(holderDoc.getId(), holderDoc.getVersionId(), keyId, cNonce,
+                statusList.getKey(), statusList.getValue(), System.currentTimeMillis() / 1000L);
+        byte[] pinBytes = usePin ? passcode.getBytes() : null;
+        byte[] sig65 = walletCore.sign(keyId, pinBytes,
+                signingInput.getBytes(StandardCharsets.UTF_8), Constants.DID_DOC_TYPE_HOLDER);
+        if (sig65 == null || sig65.length != 65) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_CREATE_PROOF_FAIL);
+        }
+        String revocationToken = ProofJwtBuilder.assemble(signingInput, Arrays.copyOfRange(sig65, 1, 65));
+
+        new RevocationRequester(new HttpUrlConnectionTask()).request(revocationEndpoint, revocationToken).get();
+        return CompletableFuture.completedFuture(null);
+    }
+
+    private void requireHolderAuthenticationKey(DIDDocument holderDoc, String keyId) throws WalletException, WalletCoreException, UtilityException {
+        List<String> authentication = holderDoc.getAuthentication();
+        if (authentication == null || !authentication.contains(keyId) || !walletCore.isSavedKey(keyId)) {
+            throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_CREATE_PROOF_FAIL, keyId);
+        }
+    }
+
+    @Override
+    public CompletableFuture<String> requestRevokeVc(String url, String serverToken, String txId, String vcId, String issuerNonce, String passcode, VerifyAuthType.VERIFY_AUTH_TYPE authType) throws WalletException, WalletCoreException, UtilityException,  ExecutionException, InterruptedException {
         ReqRevokeVC reqRevokeVc = new ReqRevokeVC();
         reqRevokeVc.setVcId(vcId);
         reqRevokeVc.setIssuerNonce(issuerNonce);
@@ -487,7 +658,7 @@ public class WalletService implements WalletServiceInterface {
             }
         }
         RevokeVc revokeVc = new RevokeVc(context);
-        String result = revokeVc.revokeVc(tasUrl, txId, serverToken, reqRevokeVc).get();
+        String result = revokeVc.revokeVc(url, txId, serverToken, reqRevokeVc).get();
         P220ResponseVo responseVo = MessageUtil.deserialize(result, P220ResponseVo.class);
         return CompletableFuture.completedFuture(result);
     }
@@ -505,6 +676,12 @@ public class WalletService implements WalletServiceInterface {
 
     @Override
     public ProofContainer addProofsToDocument(ProofContainer document, List<String> keyIds, String did, int type, String passcode, boolean isDIDAuth) throws WalletException, WalletCoreException, UtilityException {
+        return addProofsToDocument(document, keyIds, did, type, passcode, isDIDAuth, null);
+    }
+
+    @Override
+    public ProofContainer addProofsToDocument(ProofContainer document, List<String> keyIds, String did, int type, String passcode, boolean isDIDAuth, OIDV4VPChallenge challenge) throws WalletException, WalletCoreException, UtilityException {
+        String versionId = walletCore.getSavedVersionId(type);
         List<Proof> proofs = new ArrayList<>();
         for(String keyId : keyIds) {
             Proof proof = new Proof();
@@ -512,19 +689,26 @@ public class WalletService implements WalletServiceInterface {
                 case Constants.KEY_ID_ASSERT:
                 case Constants.KEY_ID_PIN:
                 case Constants.KEY_ID_BIO:
-                    proof = createProof(did, ProofPurpose.PROOF_PURPOSE.assertionMethod, keyId);
+                    proof = createProof(did, versionId, ProofPurpose.PROOF_PURPOSE.assertionMethod, keyId);
                     if(isDIDAuth)
-                        proof = createProof(did, ProofPurpose.PROOF_PURPOSE.authentication, keyId);
+                        proof = createProof(did, versionId, ProofPurpose.PROOF_PURPOSE.authentication, keyId);
                     break;
                 case Constants.KEY_ID_AUTH:
-                    proof = createProof(did, ProofPurpose.PROOF_PURPOSE.authentication, keyId);
+                    proof = createProof(did, versionId, ProofPurpose.PROOF_PURPOSE.authentication, keyId);
                     break;
                 case Constants.KEY_ID_KEY_AGREE:
-                    proof = createProof(did, ProofPurpose.PROOF_PURPOSE.keyAgreement, keyId);
+                    proof = createProof(did, versionId, ProofPurpose.PROOF_PURPOSE.keyAgreement, keyId);
                     break;
                 default:
                     throw new WalletException(WalletErrorCode.ERR_CODE_WALLET_CREATE_PROOF_FAIL);
             }
+
+            if (challenge != null) {
+                WalletLogger.getInstance().d(String.format("challenge : %s, domain : %s ", challenge.getChallenge(), challenge.getDomain()));
+                proof.setChallenge(challenge.getChallenge());
+                proof.setDomain(challenge.getDomain());
+            }
+
             document.setProof(proof);
             byte[] signature = null;
             if(keyId.equals(Constants.KEY_ID_PIN)) {
@@ -546,24 +730,283 @@ public class WalletService implements WalletServiceInterface {
         return document;
     }
 
-    private Proof createProof(String did, ProofPurpose.PROOF_PURPOSE proofPurpose, String keyId) {
+    @Override
+    public VerifiablePresentation createVp(List<ClaimInfo> claimInfos, String passcode, String verifierNonce, OIDV4VPChallenge challenge) throws WalletException, UtilityException, WalletCoreException {
+        WalletLogger.getInstance().d("passcode: " + passcode);
+        WalletLogger.getInstance().d("verifierNonce: " + verifierNonce);
+
+        PresentationInfo presentationInfo = new PresentationInfo();
+        presentationInfo.setHolder(walletCore.getDocument(Constants.DID_DOC_TYPE_HOLDER).getId()); //holder did
+        presentationInfo.setValidFrom(WalletUtil.getDate());
+        presentationInfo.setValidUntil(WalletUtil.createValidUntil(600));
+        presentationInfo.setVerifierNonce(verifierNonce);
+        VerifiablePresentation vp = walletCore.makePresentation(claimInfos, presentationInfo);
+
+        WalletLogger.getInstance().d("vp: " + vp.toJson());
+        VerifiablePresentation signedVp = (VerifiablePresentation) addProofsToDocument(vp,
+                (passcode != null) ? List.of(Constants.KEY_ID_PIN) : List.of(Constants.KEY_ID_BIO),
+                walletCore.getDocument(Constants.DID_DOC_TYPE_HOLDER).getId(),
+                Constants.DID_DOC_TYPE_HOLDER,
+                passcode,
+                false,
+                challenge);
+
+        return signedVp;
+    }
+
+    @Override
+    public List<MatchedCredential> matchCredentials(AuthorizationRequest authRequest) throws WalletException, UtilityException, WalletCoreException {
+        DCQLQuery dcql = (authRequest != null) ? authRequest.getDcqlQuery() : null;
+
+        // Determine the single presentation format across all credential queries.
+        Set<String> formats = new LinkedHashSet<>();
+        if (dcql != null && dcql.getCredentials() != null) {
+            for (CredentialQuery cq : dcql.getCredentials()) {
+                if (cq != null && cq.getFormat() != null) {
+                    formats.add(cq.getFormat());
+                }
+            }
+        }
+        if (formats.isEmpty()) {
+            throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_UNSUPPORTED_PRESENTATION_FORMAT, "no credential format");
+        }
+        if (formats.size() > 1) {
+            throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_UNSUPPORTED_PRESENTATION_FORMAT, "mixed credential formats: " + formats);
+        }
+        String format = formats.iterator().next();
+
+        Map<String, List<DCQLCredentialMatcher.MatchedClaim>> matched;
+        if (CredentialFormat.OPENDID_VC.matches(format)) {
+            List<VerifiableCredential> opendidVcs = walletCore.getAllCredentials();
+            matched = DCQLCredentialMatcher.matchCredentials(dcql, opendidVcs == null ? new ArrayList<>() : opendidVcs, null, null);
+        } else if (CredentialFormat.SD_JWT_VC.matches(format)) {
+            List<SdJwtCredentialItem> items = OID4VCItemMapper.mapSdJwtOnly(walletCore.getAllOID4VCICredentials());
+            matched = DCQLCredentialMatcher.matchCredentials(dcql, null, items, null);
+        } else if (CredentialFormat.MSO_MDOC.matches(format)) {
+            List<MdocCredentialItem> items = MdocParser.mapToMdocItems(walletCore.getAllOID4VCICredentials());
+            matched = DCQLCredentialMatcher.matchCredentials(dcql, null, null, items);
+        } else {
+            throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_UNSUPPORTED_PRESENTATION_FORMAT, format);
+        }
+
+        // Flatten to MatchedCredential in DCQL declaration order; skip queries with null id.
+        List<MatchedCredential> result = new ArrayList<>();
+        for (CredentialQuery cq : dcql.getCredentials()) {
+            if (cq.getId() == null) {
+                continue;
+            }
+            List<DCQLCredentialMatcher.MatchedClaim> claims = matched.get(cq.getId());
+            if (claims == null) {
+                continue;
+            }
+            for (DCQLCredentialMatcher.MatchedClaim mc : claims) {
+                result.add(new MatchedCredential(cq.getId(), mc.getCredentialId(), mc.getClaimCodes()));
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public byte[] createVpToken(AuthorizationRequest authRequest, List<MatchedCredential> matchedCredentials, String passcode) throws WalletException, UtilityException, WalletCoreException {
+        DCQLQuery dcql = (authRequest != null) ? authRequest.getDcqlQuery() : null;
+        String clientId = (authRequest != null) ? authRequest.getClientId() : null;
+        String nonce = (authRequest != null) ? authRequest.getNonce() : null;
+
+        DCQLCredentialMatcher.validateSelection(matchedCredentials, matchCredentials(authRequest), dcql);
+
+        // Group by queryId preserving first-seen order.
+        LinkedHashMap<String, List<MatchedCredential>> grouped = new LinkedHashMap<>();
+        for (MatchedCredential mc : matchedCredentials) {
+            grouped.computeIfAbsent(mc.getQueryId(), k -> new ArrayList<>()).add(mc);
+        }
+
+        Map<String, Object> vpToken = new LinkedHashMap<>();
+        for (Map.Entry<String, List<MatchedCredential>> entry : grouped.entrySet()) {
+            String queryId = entry.getKey();
+            List<MatchedCredential> group = entry.getValue();
+            String format = formatForQuery(dcql, queryId);
+
+            if (CredentialFormat.OPENDID_VC.matches(format)) {
+                vpToken.put(queryId, buildOpendidVcVpEntry(group, passcode, clientId, nonce));
+            } else if (CredentialFormat.SD_JWT_VC.matches(format)) {
+                vpToken.put(queryId, buildSdJwtVpEntry(group, passcode, clientId, nonce));
+            } else if (CredentialFormat.MSO_MDOC.matches(format)) {
+                vpToken.put(queryId, buildMdocVpEntry(group, passcode, clientId, nonce, authRequest));
+            } else {
+                throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_UNSUPPORTED_PRESENTATION_FORMAT, String.valueOf(format));
+            }
+        }
+
+        return OID4VPResponseUtil.encodeResponseBody(authRequest, vpToken);
+    }
+
+    private String formatForQuery(DCQLQuery dcql, String queryId) throws WalletCoreException {
+        if (dcql != null && dcql.getCredentials() != null) {
+            for (CredentialQuery cq : dcql.getCredentials()) {
+                if (queryId != null && queryId.equals(cq.getId())) {
+                    return cq.getFormat();
+                }
+            }
+        }
+        throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_UNSUPPORTED_PRESENTATION_FORMAT, "unknown query id: " + queryId);
+    }
+
+    private List<Object> buildOpendidVcVpEntry(List<MatchedCredential> group, String passcode, String clientId, String nonce) throws WalletException, UtilityException, WalletCoreException {
+        List<ClaimInfo> claimInfos = new ArrayList<>();
+        for (MatchedCredential mc : group) {
+            claimInfos.add(new ClaimInfo(mc.getCredentialId(), mc.getClaimCodes()));
+        }
+        OIDV4VPChallenge challenge = new OIDV4VPChallenge(clientId, nonce);
+        VerifiablePresentation vp = createVp(claimInfos, passcode, nonce, challenge);
+        List<Object> entry = new ArrayList<>();
+        entry.add(JsonParser.parseString(vp.toJson()).getAsJsonObject());
+        return entry;
+    }
+
+    private List<Object> buildSdJwtVpEntry(List<MatchedCredential> group, String passcode, String clientId, String nonce) throws WalletException, UtilityException, WalletCoreException {
+        List<String> ids = new ArrayList<>();
+        for (MatchedCredential mc : group) {
+            ids.add(mc.getCredentialId());
+        }
+        List<OID4VCICredential> stored = walletCore.getOID4VCICredentials(ids);
+        Map<String, OID4VCICredential> byId = new HashMap<>();
+        if (stored != null) {
+            for (OID4VCICredential c : stored) {
+                byId.put(c.getId(), c);
+            }
+        }
+
+        DIDDocument holderDoc = walletCore.getDocument(Constants.DID_DOC_TYPE_HOLDER);
+
+        List<Object> entry = new ArrayList<>();
+        for (MatchedCredential mc : group) {
+            OID4VCICredential cred = byId.get(mc.getCredentialId());
+            if (cred == null) {
+                throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_CREDENTIAL_NOT_FOUND, mc.getCredentialId());
+            }
+            final String kid = cred.getKid();
+            if (!walletCore.isSavedKey(kid) || walletCore.getKeyInfos(List.of(kid)).isEmpty()) {
+                throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_HOLDER_KEY_NOT_FOUND, kid);
+            }
+            JsonObject holderJwk = HolderJwkFactory.fromHolderDocument(holderDoc, kid);
+            SdJwt sdjwt = SdJwtParser.parse(cred.getCredential());
+            long iat = System.currentTimeMillis() / 1000L;
+
+            String token = SDJWTPresenter.createVpToken(sdjwt, mc.getClaimCodes(), clientId, nonce, holderJwk,
+                    data -> {
+                        byte[] pin = (passcode != null) ? passcode.getBytes(StandardCharsets.UTF_8) : null;
+                        byte[] sig65 = walletCore.sign(kid, pin, data, Constants.DID_DOC_TYPE_HOLDER);
+                        return Arrays.copyOfRange(sig65, 1, 65);
+                    }, iat);
+            entry.add(token);
+            WalletLogger.getInstance().d("buildSdJwtVpEntry credId=" + mc.getCredentialId()
+                    + " selectedClaimCodes=" + mc.getClaimCodes() + " vpToken=" + token);
+        }
+        return entry;
+    }
+
+    private List<Object> buildMdocVpEntry(List<MatchedCredential> group, String passcode, String clientId, String nonce, AuthorizationRequest authRequest) throws WalletException, UtilityException, WalletCoreException {
+        List<String> ids = new ArrayList<>();
+        for (MatchedCredential mc : group) {
+            ids.add(mc.getCredentialId());
+        }
+        List<MdocCredentialItem> stored = MdocParser.mapToMdocItems(walletCore.getOID4VCICredentials(ids));
+        Map<String, MdocCredentialItem> byId = new HashMap<>();
+        for (MdocCredentialItem item : stored) {
+            byId.put(item.getId(), item);
+        }
+
+        String responseUri = authRequest.getResponseUri();
+        byte[] jwkThumbprint = OID4VPResponseUtil.responseEncryptionJwkThumbprint(authRequest);
+        WalletLogger.getInstance().d("buildMdocVpEntry clientId=" + clientId + " nonce=" + nonce
+                + " responseUri=" + responseUri + " jwkThumbprint="
+                + (jwkThumbprint != null ? Base16.toHex(jwkThumbprint) : "null"));
+
+        List<Object> entry = new ArrayList<>();
+        for (MatchedCredential mc : group) {
+            MdocCredentialItem item = byId.get(mc.getCredentialId());
+            if (item == null || item.getMdoc() == null) {
+                throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_CREDENTIAL_NOT_FOUND, mc.getCredentialId());
+            }
+            final String kid = item.getKid();
+            SignDigest sign = mdocSignDigest(kid, passcode);
+
+            String token = MdocPresenter.createVpToken(item.getMdoc(), mc.getClaimCodes(), clientId, nonce,
+                    jwkThumbprint, responseUri, sign);
+            entry.add(token);
+            WalletLogger.getInstance().d("buildMdocVpEntry credId=" + mc.getCredentialId()
+                    + " selectedClaimCodes=" + mc.getClaimCodes() + " vpToken=" + token);
+        }
+        return entry;
+    }
+
+    private SignDigest mdocSignDigest(String kid, String passcode)
+            throws WalletException, UtilityException, WalletCoreException {
+        if (!walletCore.isSavedKey(kid) || walletCore.getKeyInfos(List.of(kid)).isEmpty()) {
+            throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_HOLDER_KEY_NOT_FOUND, kid);
+        }
+        return data -> {
+            byte[] pin = (passcode != null) ? passcode.getBytes(StandardCharsets.UTF_8) : null;
+            byte[] sig65 = walletCore.sign(kid, pin, data, Constants.DID_DOC_TYPE_HOLDER);
+            return Arrays.copyOfRange(sig65, 1, 65);
+        };
+    }
+
+    @Override
+    public List<MdocRequestedDocument> matchMdocRequest(byte[] deviceRequest)
+            throws WalletException, UtilityException, WalletCoreException {
+        List<MdocCredentialItem> stored = MdocParser.mapToMdocItems(walletCore.getAllOID4VCICredentials());
+        return MdocProximityMatcher.match(deviceRequest, stored);
+    }
+
+    @Override
+    public MdocDeviceResponse createDeviceResponse(byte[] deviceRequest, byte[] sessionTranscript,
+                                                   List<MdocRequestedDocument> selected, String passcode)
+            throws WalletException, UtilityException, WalletCoreException {
+        List<MdocRequestedDocument> matched = matchMdocRequest(deviceRequest);
+        MdocProximityMatcher.validateSelection(matched, selected);
+
+        Map<String, MdocCredentialItem> storedById = new HashMap<>();
+        for (MdocCredentialItem item : MdocParser.mapToMdocItems(walletCore.getAllOID4VCICredentials())) {
+            storedById.put(item.getId(), item);
+        }
+        Map<String, SignDigest> signersById = new HashMap<>();
+        for (MdocRequestedDocument s : selected) {
+            String credentialId = s.getCredentialId();
+            if (signersById.containsKey(credentialId)) {
+                continue;
+            }
+            MdocCredentialItem item = storedById.get(credentialId);
+            if (item == null || item.getMdoc() == null) {
+                throw new WalletCoreException(WalletCoreErrorCode.ERR_CODE_OID4VP_CREDENTIAL_NOT_FOUND, credentialId);
+            }
+            signersById.put(credentialId, mdocSignDigest(item.getKid(), passcode));
+        }
+        return MdocProximityPresenter.createDeviceResponse(selected, storedById, signersById, sessionTranscript);
+    }
+
+    private Proof createProof(String did, String versionId, ProofPurpose.PROOF_PURPOSE proofPurpose, String keyId) {
         Proof proof = new Proof();
         proof.setCreated(WalletUtil.getDate());
         proof.setProofPurpose(proofPurpose);
         proof.setType(ProofType.PROOF_TYPE.secp256r1Signature2018);
-        proof.setVerificationMethod(did + "?versionId=1#" + keyId);
+        proof.setVerificationMethod(did + "?versionId=" + versionId + "#" + keyId);
         return proof;
     }
 
     @Override
-    public ReturnEncVP createEncVp(String vcId, List<String> claimCode, ReqE2e reqE2e, String passcode, String nonce, VerifyAuthType.VERIFY_AUTH_TYPE authType) throws WalletException, WalletCoreException, UtilityException {
+    public ReturnEncVP createEncVp(List<ClaimInfo> claimInfos, VerifyProfile verifyProfile, String apiGateWayUrl, String passcode) throws WalletException, WalletCoreException, UtilityException, ExecutionException, InterruptedException {
 
-        WalletLogger.getInstance().d("vcId: "+vcId);
+        verifyCertVc(RoleType.ROLE_TYPE.VERIFIER, verifyProfile.getProfile().getVerifier().getDID(), verifyProfile.getProfile().getVerifier().getCertVcRef(), apiGateWayUrl);
+
+        ReqE2e reqE2e = verifyProfile.getProfile().getProcess().getReqE2e();
+        String nonce = verifyProfile.getProfile().getProcess().getVerifierNonce();
+        VerifyAuthType.VERIFY_AUTH_TYPE authType = verifyProfile.getProfile().getProcess().getAuthType();
+
         WalletLogger.getInstance().d("passcode: "+passcode);
         WalletLogger.getInstance().d("nonce: "+nonce);
         WalletLogger.getInstance().d("authType: "+authType);
 
-        WalletLogger.getInstance().d("claimCode: "+GsonWrapper.getGson().toJson(claimCode));
         WalletLogger.getInstance().d("reqE2e: "+GsonWrapper.getGson().toJson(reqE2e));
         String serverPublicKey = reqE2e.getPublicKey();
         EcKeyPair e2eKeyPair = CryptoUtils.generateECKeyPair(EcType.EC_TYPE.SECP256_R1);
@@ -585,13 +1028,6 @@ public class WalletService implements WalletServiceInterface {
                         CipherInfo.SYMMETRIC_PADDING_TYPE.fromKey(reqE2e.getPadding().getValue()));
 
 //        List<VerifiableCredential> vcList = walletCore.getAllCredentials();
-
-        List<ClaimInfo> claimInfos = new ArrayList<>();
-        ClaimInfo claimInfo = new ClaimInfo(
-                vcId,
-                claimCode
-        );
-        claimInfos.add(claimInfo);
 
         PresentationInfo presentationInfo = new PresentationInfo();
         presentationInfo.setHolder(walletCore.getDocument(Constants.DID_DOC_TYPE_HOLDER).getId()); //holder did

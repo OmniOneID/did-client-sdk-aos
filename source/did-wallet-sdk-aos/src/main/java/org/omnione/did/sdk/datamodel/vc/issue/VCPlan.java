@@ -1,5 +1,5 @@
 /*
- * Copyright 2024-2025 OmniOne.
+ * Copyright 2024-2026 OmniOne.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -23,6 +23,7 @@ import org.omnione.did.sdk.datamodel.profile.LogoImage;
 import org.omnione.did.sdk.datamodel.vc.CredentialSchema;
 import org.omnione.did.sdk.datamodel.zkp.CredentialDefinition;
 
+import java.util.Arrays;
 import java.util.List;
 
 public class VCPlan {
@@ -53,6 +54,15 @@ public class VCPlan {
     @SerializedName("validUntil")
     @Expose
     private String validUntil;
+
+    @SerializedName("issuanceMode")
+    @Expose
+    private VcIssuanceMode issuanceMode;
+
+    @SerializedName("endpoints")
+    @Expose
+    private String[] endpoints;
+
     // private tags
 
     @SerializedName("credentialDefinition")
@@ -143,6 +153,26 @@ public class VCPlan {
 
     public void setValidUntil(String validUntil) {
         this.validUntil = validUntil;
+    }
+
+    public VcIssuanceMode getIssuanceMode() {
+        return issuanceMode;
+    }
+
+    public void setIssuanceMode(VcIssuanceMode issuanceMode) {
+        this.issuanceMode = issuanceMode;
+    }
+
+    public String[] getEndpoints() {
+        return endpoints == null ? null : endpoints.clone();
+    }
+
+    public void setEndpoints(String[] endpoints) {
+        if (endpoints == null) {
+            this.endpoints = null;
+        } else {
+            this.endpoints = Arrays.copyOf(endpoints, endpoints.length);
+        }
     }
 
     public CredentialSchema getCredentialSchema() {
