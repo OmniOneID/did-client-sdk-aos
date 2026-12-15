@@ -19,12 +19,13 @@ Android VCManager API
 ==
 
 - 주제: VCManager
-- 작성: Sangjun Kim
-- 일자: 2024-07-10
-- 버전: v1.0.0
+- 작성: 김은정
+- 일자: 2026-10-28
+- 버전: v3.0.0
 
 | 버전   | 일자       | 변경 내용                 |
 | ------ | ---------- | -------------------------|
+| v3.0.0 | 2026-10-30 | 전체 클레임 코드 지정 시 VC 전체 제출 |
 | v1.0.0 | 2024-07-10 | 초기 작성                 |
 
 
@@ -33,7 +34,7 @@ Android VCManager API
 # 목차
 - [APIs](#api-목록)
     - [1. constructor](#1-constructor)
-    - [2. isAnyCredentialsSaved](#2-isanykeysaved)
+    - [2. isAnyCredentialsSaved](#2-isanycredentialssaved)
     - [3. addCredential](#3-addcredential)
     - [4. getCredentials](#4-getcredentials)
     - [5. getAllCredentials](#5-getallcredentials)
@@ -122,7 +123,7 @@ if(vcManager.isAnyCredentialsSaved()) {
 ### Declaration
 
 ```java
-void addCredentials(VerifiableCredential verifiableCredential) throws Exceptionvoid addCredentials(VerifiableCredential verifiableCredential) throws Exception
+void addCredentials(VerifiableCredential verifiableCredential) throws Exception
 ```
 
 ### Parameters
@@ -317,7 +318,6 @@ VerifiablePresentation vp = vcManager.makePresentation(claimInfos, presentationI
 
 <br>
 
-
 # Value Object
 
 ## 1. VerifiableCredential
@@ -372,7 +372,7 @@ public class ClaimInfo {
 | Name          | Type               | Description                      | **M/O** | **Note**   
 |-----------|--------|----------------------------|---------|---------|
 | credentialId    | String | VC의 ID |M| |
-| claimCodes    | List&lt;String&gt; | 클레임 코드 리스트 |M| |
+| claimCodes    | List&lt;String&gt; | 클레임 코드 리스트 |M| 비어 있거나 VC 의 전체 클레임 코드와 같으면 VC 전체를 제출 |
 
 <br>
 
